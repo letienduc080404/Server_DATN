@@ -13,6 +13,30 @@ services:
       - tb-data:/data
       - tb-logs:/var/log/thingsboard
 
+  mqtt-bridge:
+    build: ./mqtt_bridge
+    container_name: tb-mqtt-bridge
+    restart: always
+    depends_on:
+      - thingsboard
+    environment:
+      - CLOUD_MQTT_HOST=${CLOUD_MQTT_HOST:-broker.emqx.io}
+      - CLOUD_MQTT_PORT=${CLOUD_MQTT_PORT:-1883}
+      - CLOUD_MQTT_USERNAME=${CLOUD_MQTT_USERNAME:-}
+      - CLOUD_MQTT_PASSWORD=${CLOUD_MQTT_PASSWORD:-}
+      - CLOUD_MQTT_TLS=${CLOUD_MQTT_TLS:-false}
+      - CLOUD_MQTT_TOPIC=${CLOUD_MQTT_TOPIC:-datn/letienduc029/+/telemetry}
+      - TB_HTTP_URL=http://thingsboard:9090
+      - TB_DEFAULT_DEVICE_TOKEN=${TB_DEFAULT_DEVICE_TOKEN:-A1_TEST_TOKEN}
+      - TB_SYSADMIN_USER=${TB_SYSADMIN_USER:-sysadmin@thingsboard.org}
+      - TB_SYSADMIN_PASS=${TB_SYSADMIN_PASS:-sysadmin}
+      - TB_SYNC_INTERVAL_SEC=${TB_SYNC_INTERVAL_SEC:-30}
+      - TB_MQTT_HOST=thingsboard
+      - TB_MQTT_PORT_INTERNAL=1883
+      - TB_MQTT_CLIENT_ID=${TB_MQTT_CLIENT_ID:-}
+      - TB_MQTT_USERNAME=${TB_MQTT_USERNAME:-}
+      - TB_MQTT_PASSWORD=${TB_MQTT_PASSWORD:-}
+
 volumes:
   tb-data:
   tb-logs:

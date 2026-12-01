@@ -19,17 +19,19 @@ Cấu hình và triển khai **ThingsBoard Community Edition** sử dụng **Doc
 
 | Thành phần | Mô tả |
 |---|---|
-| `docker-compose.yml` | Khai báo service `thingsboard/tb-postgres:latest` (tích hợp PostgreSQL, queue `in-memory`) và các volume lưu trữ dữ liệu (`tb-data`, `tb-logs`). |
-| `.env.example` | File mẫu biến môi trường cấu hình cổng kết nối. |
-| `start.bat` | Script khởi chạy nhanh ThingsBoard trên Windows (`docker compose up -d`). |
-| `stop.bat` | Script dừng ThingsBoard trên Windows (`docker compose down`). |
+| `docker-compose.yml` | Khai báo service `thingsboard/tb-postgres:latest` (PostgreSQL, queue `in-memory`) và `mqtt-bridge` (đồng bộ dữ liệu từ Cloud MQTT Broker về ThingsBoard). |
+| `mqtt_bridge/` | Service Python tự động subscribe dữ liệu từ Cloud MQTT Broker (`broker.emqx.io` / `test.mosquitto.org` / `mqtt.flespi.io`...) và đẩy vào ThingsBoard. |
+| `.env.example` | File mẫu biến môi trường cấu hình cổng kết nối và Cloud MQTT Broker. |
+| `start.bat` | Script khởi chạy trọn bộ trên Windows: tự kiểm tra/bật Docker Desktop, chạy `thingsboard` + `mqtt-bridge` và mở `ngrok` public. |
+| `stop.bat` | Script dừng toàn bộ hệ thống trên Windows (tắt `ngrok` và `docker compose down`). |
+| `ngrok.yml` | *(Tùy chọn)* Cấu hình ngrok nếu muốn chạy đồng thời HTTP (`9090`) và MQTT TCP (`1884`) khi tài khoản ngrok đã xác minh thẻ. |
 | `simulate_sensors.bat` | Script Windows khởi chạy giả lập gửi dữ liệu cảm biến lên ThingsBoard. |
 | `simulate_sensors.ps1` | Script PowerShell gửi telemetry (8 thông số nông nghiệp) qua HTTP API của ThingsBoard. |
 | `connect_phone.bat` | Script chạy `adb reverse` chuyển tiếp cổng `9090` và `1884` để điện thoại Android cắm USB truy cập server local. |
 
 ---
 
-## 3. Cài đặt & Khởi chạy (Local / Deploy VPS)
+## 3. Cài đặt & Khởi chạy nhanh (ThingsBoard + Cloud MQTT + ngrok)
 
 ### Bước 1: Clone repository
 
@@ -65,12 +67,15 @@ TB_COAP_PORT=5683
 
 > *Lưu ý khi deploy trên VPS/Cloud:* Hãy mở các cổng tương ứng (`9090/tcp`, `1884/tcp`, `5683/udp`) trên firewall / Security Group của máy chủ nếu cần kết nối từ bên ngoài.
 
-### Bước 3: Khởi chạy ThingsBoard
+### Bước 3: Khởi chạy toàn bộ hệ thống
 
-- **Cách 1 (Windows):** Chạy trực tiếp file `start.bat`.
-- **Cách 2 (Windows / Linux / VPS):** Chạy lệnh trong thư mục dự án:
+- **Cách 1 (Windows — khuyên dùng):** Chạy 1 file duy nhất `start.bat`. Script sẽ tự động:
+  1. Kiểm tra (và mở) Docker Desktop nếu chưa chạy.
+  2. Chạy `docker compose up -d --build` để bật **ThingsBoard** và **Cloud MQTT Bridge** (`tb-mqtt-bridge`).
+  3. Mở **ngrok public** (`ngrok http 9090`) và hiện link `https://...ngrok-free.dev` ngay trên màn hình.
+- **Cách 2 (Windows / Linux / VPS chỉ chạy Docker):**
   ```bash
-  docker compose up -d
+  docker compose up -d --build
   ```
 
 > *Lưu ý:* Lần khởi động đầu tiên sẽ mất khoảng **1 – 3 phút** để tải image, khởi tạo database PostgreSQL và các service của ThingsBoard.
@@ -130,7 +135,74 @@ Dự án đi kèm bộ script giúp kiểm thử luồng nhận dữ liệu tele
 
 ---
 
-## 7. Dừng & Quản lý Container
+## 7. Nhận dữ liệu từ Module SIM qua Cloud MQTT Broker miễn phí (Không cần mở port / thẻ ngrok)
+
+Mô hình kết hợp giúp **thiết bị IoT (STM32 + SIM A7670C)** gửi MQTT qua Internet với **host/port cố định**, còn **App Android** lấy dữ liệu từ **ThingsBoard Server** qua `ngrok http`:
+
+```text
+[STM32 + SIM A7670C] ──(MQTT TCP :1883)──▶ [Cloud MQTT Broker (broker.emqx.io)]
+                                                         ▲ (Subscribe outbound)
+[App Android / Web]   ◀──(HTTPS via ngrok)── [ThingsBoard] ◀── [tb-mqtt-bridge]
+```
+
+- **Không cần `ngrok tcp` hay thẻ thanh toán**, không bị đổi port mỗi lần tắt/bật máy chủ.
+- Service `tb-mqtt-bridge` trong `docker-compose.yml` tự động:
+  1. **Đồng bộ cấu hình Connectivity của ThingsBoard** (`System Settings -> Connectivity -> MQTT`) sang đúng `CLOUD_MQTT_HOST:CLOUD_MQTT_PORT` (`broker.emqx.io:1883`), nên khi tạo Device mới trên Web UI sẽ hiển thị đúng địa chỉ Cloud MQTT đang chạy.
+  2. **Đồng bộ toàn bộ danh sách Device & Credentials từ cơ sở dữ liệu ThingsBoard** (hỗ trợ cả `Access Token` lẫn `MQTT Basic` trên mọi Tenant), sau đó nhận JSON từ topic `datn/letienduc029/<TOKEN_HOAC_TEN_DEVICE>/telemetry` trên Cloud MQTT Broker và đẩy trực tiếp vào ThingsBoard (lưu vào PostgreSQL `tb-data`).
+
+### Cấu hình trong `.env`
+
+```env
+CLOUD_MQTT_HOST=broker.emqx.io
+CLOUD_MQTT_PORT=1883
+CLOUD_MQTT_USERNAME=
+CLOUD_MQTT_PASSWORD=
+CLOUD_MQTT_TLS=false
+CLOUD_MQTT_TOPIC=datn/letienduc029/+/telemetry
+
+# Tự động đồng bộ Connectivity & toàn bộ Device từ ThingsBoard DB
+TB_SYSADMIN_USER=sysadmin@thingsboard.org
+TB_SYSADMIN_PASS=sysadmin
+TB_SYNC_INTERVAL_SEC=30
+TB_DEFAULT_DEVICE_TOKEN=A1_TEST_TOKEN
+```
+
+*(Bạn cũng có thể đổi `CLOUD_MQTT_HOST` sang `test.mosquitto.org`, `broker.hivemq.com`, hoặc broker riêng như `mqtt.flespi.io` / HiveMQ Cloud có username/password & TLS).*
+
+### Cấu hình trên Firmware thiết bị IoT (`FirmWare/DoAn/Core/Inc/app_config.h`)
+
+```c
+#define APP_TB_SERVER_HOST     "broker.emqx.io"
+#define APP_TB_SERVER_PORT     1883U
+#define APP_TB_DEVICE_TOKEN    "A1_TEST_TOKEN"
+#define APP_TB_TOPIC_TELEMETRY "datn/letienduc029/A1_TEST_TOKEN/telemetry"
+```
+
+> **Lưu ý trên broker công cộng (`broker.emqx.io`):** nên đặt topic có tiền tố riêng (như `datn/letienduc029/A1_TEST_TOKEN/telemetry`) thay vì `v1/devices/me/telemetry` để không bị lẫn gói tin của người dùng khác trên broker công cộng.
+
+### Kiểm tra log của MQTT Bridge
+
+```bash
+docker compose logs -f mqtt-bridge
+```
+
+---
+
+## 8. Public Server ra Internet bằng ngrok (cho App Android & Web UI)
+
+Để **App Android** lấy thông số từ bất kỳ đâu (qua mạng 4G/Wi-Fi ngoài):
+
+1. Cài và gắn authtoken ngrok (làm 1 lần):
+   ```powershell
+   winget install --id Ngrok.Ngrok --source winget
+   ngrok config add-authtoken <NGROK_AUTHTOKEN>
+   ```
+2. Chạy `start.bat` — ThingsBoard + `mqtt-bridge` + `ngrok http 9090` sẽ tự động khởi chạy cùng lúc.
+3. Lấy URL `https://<domain>.ngrok-free.app/` hiển thị trên màn hình ngrok để nhập vào mục cài đặt **Server URL** trên màn hình Đăng nhập của App Android. *(Chỉ dùng thêm `ngrok.yml` với `ngrok start --all` nếu tài khoản ngrok đã xác minh thẻ thanh toán và bạn muốn mở thêm `ngrok tcp 1884` trực tiếp).*
+
+---
+
+## 9. Dừng & Quản lý Container
 
 - **Dừng server (vẫn giữ nguyên dữ liệu trong Docker volumes):**
   - Windows: chạy `stop.bat`
