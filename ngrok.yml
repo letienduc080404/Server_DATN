@@ -1,9 +1,0 @@
-version: "2"
-region: ap
-tunnels:
-  thingsboard-http:
-    proto: http
-    addr: 9090
-  thingsboard-mqtt:
-    proto: tcp
-    addr: 1884

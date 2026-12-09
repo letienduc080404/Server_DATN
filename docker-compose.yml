@@ -33,9 +33,6 @@ services:
       - TB_SYNC_INTERVAL_SEC=${TB_SYNC_INTERVAL_SEC:-30}
       - TB_MQTT_HOST=thingsboard
       - TB_MQTT_PORT_INTERNAL=1883
-      - TB_MQTT_CLIENT_ID=${TB_MQTT_CLIENT_ID:-}
-      - TB_MQTT_USERNAME=${TB_MQTT_USERNAME:-}
-      - TB_MQTT_PASSWORD=${TB_MQTT_PASSWORD:-}
 
 volumes:
   tb-data:

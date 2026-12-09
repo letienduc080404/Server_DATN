@@ -1,0 +1,22 @@
+services:
+  signup:
+    build: ./signup
+    restart: unless-stopped
+    env_file: .env.signup.local
+    environment:
+      TB_URL: http://thingsboard:9090
+    volumes:
+      - signup-state:/state
+    security_opt:
+      - no-new-privileges:true
+  signup-gateway:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    depends_on:
+      - signup
+    ports:
+      - "127.0.0.1:9091:8080"
+    volumes:
+      - ./signup/gateway.conf:/etc/nginx/conf.d/default.conf:ro
+volumes:
+  signup-state:

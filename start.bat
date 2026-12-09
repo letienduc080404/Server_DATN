@@ -43,7 +43,7 @@ exit /b 1
 
 :docker_ready
 echo [1/2] Dang khoi chay ThingsBoard va Cloud MQTT Bridge...
-docker compose up -d --build
+docker compose -f docker-compose.yml -f compose.signup.yml up -d --build
 if errorlevel 1 (
     echo [LOI] Khong khoi chay duoc Docker Compose.
     pause
@@ -72,11 +72,11 @@ if not exist "%LOCALAPPDATA%\ngrok\ngrok.yml" (
 taskkill /IM ngrok.exe /F >nul 2>&1
 
 echo.
-echo [2/2] Dang mo ngrok public cho ThingsBoard (cong %TB_PORT%)...
+echo [2/2] Dang mo ngrok public cho ThingsBoard va dang ky (cong 9091)...
 echo   - Web UI Local : http://localhost:%TB_PORT%
 echo   - Cloud Bridge : xem log bang lenh "docker compose logs -f mqtt-bridge"
 echo   - Lay link https://... ben duoi de dan vao App Android.
 echo   - Nhan Ctrl+C de tat ngrok (chay stop.bat de tat ca Docker).
 echo ========================================================
-"%NGROK_EXE%" http %TB_PORT%
+"%NGROK_EXE%" http http://127.0.0.1:9091 --url=https://emission-entertain-deprive.ngrok-free.dev --inspect=false
 pause

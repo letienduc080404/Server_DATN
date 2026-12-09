@@ -17,7 +17,7 @@ echo Đang kiểm tra thiết bị cắm cáp USB...
 
 echo.
 echo Đang mở chuyển tiếp cổng (adb reverse)...
-%ADB% reverse tcp:9090 tcp:9090
+%ADB% reverse tcp:9090 tcp:9091
 %ADB% reverse tcp:1884 tcp:1884
 
 echo.

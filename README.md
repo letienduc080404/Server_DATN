@@ -40,14 +40,14 @@ Hệ thống máy chủ **ThingsBoard Community Edition** chạy bằng **Docker
 
 | Thành phần | Mô tả |
 |---|---|
-| `docker-compose.yml` | Khai báo 2 service: `thingsboard` (`thingsboard/tb-postgres:latest`, queue `in-memory`, volume `tb-data` & `tb-logs`) và `mqtt-bridge` (`tb-mqtt-bridge`). |
-| `mqtt_bridge/bridge.py` | Service Python đồng bộ Connectivity & toàn bộ Device (`Access Token` và `MQTT Basic`) từ ThingsBoard DB, subscribe Cloud MQTT và forward telemetry vào ThingsBoard. |
+| `docker-compose.yml` | Khai báo 2 service chính: `thingsboard` (`thingsboard/tb-postgres:latest`, queue `in-memory`, volume `tb-data` & `tb-logs`) và `mqtt-bridge` (`tb-mqtt-bridge`). |
+| `compose.signup.yml` | Khai báo thêm `signup` và `signup-gateway` (Nginx port `9091`) phục vụ đăng ký tài khoản & reverse proxy vào ThingsBoard. |
+| `mqtt_bridge/bridge.py` | Service Python đồng bộ Connectivity & toàn bộ Device (`Access Token` và `MQTT Basic`) từ ThingsBoard DB, subscribe Cloud MQTT (`broker.emqx.io`) và chuyển tiếp 2 chiều (Telemetry, Attributes, OTA). |
 | `mqtt_bridge/Dockerfile` | Image `python:3.12-slim` cài `paho-mqtt` cho `tb-mqtt-bridge`. |
 | `.env.example` | File mẫu cấu hình cổng ThingsBoard, Cloud MQTT Broker và tài khoản đồng bộ. |
 | `.gitignore` | Loại trừ `.env`, log và thư mục dữ liệu cục bộ khỏi Git. |
-| `start.bat` | Script khởi chạy trọn bộ trên Windows: đọc `TB_PORT`, tự bật Docker Desktop (nếu tắt), chạy `docker compose up -d --build` và mở `ngrok http`. |
+| `start.bat` | Script khởi chạy trọn bộ trên Windows: tự bật Docker Desktop (nếu tắt), chạy `docker compose -f docker-compose.yml -f compose.signup.yml up -d --build` và mở `ngrok` trỏ vào cổng `9091`. |
 | `stop.bat` | Script dừng toàn bộ hệ thống trên Windows (`taskkill ngrok.exe` + `docker compose down`). |
-| `ngrok.yml` | *(Tùy chọn)* Cấu hình mở đồng thời `http:9090` và `tcp:1884` bằng `ngrok start --all` (yêu cầu tài khoản ngrok đã xác minh thẻ). |
 | `simulate_sensors.bat` | Script Windows chạy giả lập dữ liệu cảm biến gửi lên ThingsBoard. |
 | `simulate_sensors.ps1` | Script PowerShell gửi ngẫu nhiên 8 thông số (`temp`, `humi`, `ph`, `n`, `p`, `k`, `water`, `ec`) mỗi 3 giây qua HTTP API. |
 | `connect_phone.bat` | Script chạy `adb reverse` chuyển tiếp cổng `9090` và `1884` cho điện thoại Android cắm USB. |
@@ -97,14 +97,9 @@ TB_SYSADMIN_USER=sysadmin@thingsboard.org
 TB_SYSADMIN_PASS=sysadmin
 TB_SYNC_INTERVAL_SEC=30
 TB_DEFAULT_DEVICE_TOKEN=A1_TEST_TOKEN
-
-# Tùy chọn: ép Bridge luôn dùng 1 tài khoản MQTT Basic cố định (để trống nếu dùng auto-sync)
-TB_MQTT_CLIENT_ID=
-TB_MQTT_USERNAME=
-TB_MQTT_PASSWORD=
 ```
 
-> *Ghi chú cổng MQTT `1884`:* Mặc định map `1884:1883` để tránh đụng cổng `1883` nếu máy đang chạy sẵn broker khác như Mosquitto. Nếu cổng `1883` trống, có thể đổi `TB_MQTT_PORT=1883`.
+> *Ghi chú cổng MQTT `1884`:* Cổng MQTT nội bộ của ThingsBoard được map ra `1884:1883` trên máy host. Nếu muốn dùng cổng `1883`, có thể đổi `TB_MQTT_PORT=1883` trong `.env`.
 
 ### Bước 3: Cài đặt & cấu hình `ngrok` (làm 1 lần trên Windows)
 
@@ -126,8 +121,8 @@ TB_MQTT_PASSWORD=
 
 - **Trên Windows (1 click):** Chạy `start.bat`. Script sẽ tự động:
   1. Kiểm tra Docker và tự mở Docker Desktop (nếu chưa chạy).
-  2. Chạy `docker compose up -d --build` để bật `thingsboard` và `tb-mqtt-bridge`.
-  3. Tắt phiên `ngrok` cũ (nếu có) và chạy `ngrok http 9090` để hiển thị link public `https://....ngrok-free.dev`.
+  2. Chạy `docker compose -f docker-compose.yml -f compose.signup.yml up -d --build` để bật `thingsboard`, `tb-mqtt-bridge`, `signup` và `signup-gateway` (`127.0.0.1:9091`).
+  3. Tắt phiên `ngrok` cũ (nếu có) và chạy `ngrok http http://127.0.0.1:9091 --url=https://emission-entertain-deprive.ngrok-free.dev`.
 - **Trên Linux / VPS (không dùng ngrok):**
   ```bash
   docker compose up -d --build
@@ -168,6 +163,9 @@ Service `tb-mqtt-bridge` (`mqtt_bridge/bridge.py`) chạy song song cùng Things
    - Nếu là Device **Access Token**: đẩy qua `POST http://thingsboard:9090/api/v1/<ACCESS_TOKEN>/telemetry`.
    - Nếu là Device **MQTT Basic**: tự kết nối `thingsboard:1883` bằng đúng `clientId / userName / password` của thiết bị đó và publish lên `v1/devices/me/telemetry`.
    - Toàn bộ dữ liệu được ThingsBoard lưu vào PostgreSQL trong Docker volume `tb-data`.
+3. **Chuyển tiếp 2 chiều Shared Attributes & OTA Firmware (`.bin`):**
+   - `datn/letienduc029/<KEY>/attributes` và `.../attributes/request/+` ↔ ThingsBoard `v1/devices/me/attributes...`
+   - `datn/letienduc029/<KEY>/fw/request/+/chunk/+` ↔ ThingsBoard `v2/fw/response/+/chunk/+` (truyền nguyên vẹn từng mảnh nhị phân `.bin` xuống thiết bị).
 
 ### Cấu hình phía Firmware (STM32 + SIM A7670C)
 
